@@ -9,6 +9,8 @@ Before changing anything, read the umbrella context:
 3. <https://github.com/jonathangueedes/dataops/blob/main/docs/architecture.md>
 4. <https://github.com/jonathangueedes/dataops/blob/main/docs/decisions/0003-control-data-plane.md>
 
+5. `SPEC.md` (implementation specification for this lab)
+
 ## Local scope
 
 Build a local lakehouse with MinIO, Iceberg, Trino, and dbt, including tests, documentation, and lineage.
