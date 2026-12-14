@@ -1,3 +1,7 @@
+# Local runtime and rendered configs
+.runtime/
+.user.yml
+
 # Environment and secrets
 .env
 .env.*

@@ -1,40 +1,49 @@
 # AGENTS.md
 
-This repository is the implementation shell for **DataOps Lab 02 — Lakehouse**.
+This repository is the implementation of **DataOps Lab 02 — Lakehouse**.
 
 Before changing anything, read the umbrella context:
 
 1. <https://github.com/jonathangueedes/dataops/blob/main/AGENTS.md>
 2. <https://github.com/jonathangueedes/dataops/blob/main/docs/handoff.md>
 3. <https://github.com/jonathangueedes/dataops/blob/main/docs/architecture.md>
-4. <https://github.com/jonathangueedes/dataops/blob/main/docs/decisions/0003-control-data-plane.md>
-
-5. `SPEC.md` (implementation specification for this lab)
+4. `SPEC.md`
+5. `docs/design.md` and `docs/versions.md`
 
 ## Local scope
 
-Build a local lakehouse with MinIO, Iceberg, Trino, and dbt, including tests, documentation, and lineage.
-
-In scope: MinIO buckets, Iceberg catalog, Trino catalog, dbt-trino, dbt-duckdb for fast iteration, dbt tests and docs.
+Build and validate a lakehouse with SeaweedFS (S3), Nessie + PostgreSQL (Iceberg REST),
+Trino, dbt-trino, and quality gates.
 
 ## Current state
 
-Shell only. No implementation. `make up` is a placeholder. The README contains the lab architecture in Mermaid.
+Implemented. `make up`, `make seed`, `make dbt-build`, and `make test` pass.
+The stack uses host networking because the workstation's firewalld blocks custom Docker bridges.
 
 ## Rules
 
-- No real AWS resources or credentials.
-- Pin image tags, Trino/Iceberg versions, dbt versions, and Python dependencies.
-- Keep the data plane in MinIO/Trino/Iceberg; do not move it into the AWS Emulator.
-- `dbt-trino` is the primary adapter. `dbt-athena` is an optional compatibility experiment.
-- Update the README Mermaid diagram if the implementation changes the architecture.
-- Update the umbrella handoff when the lab state changes.
+- No real AWS credentials or customer data.
+- Pin image digests and Python package versions.
+- Keep S3 credentials in env/config templates, never in committed files.
+- PyArrow tables must carry `PARQUET:field_id` metadata before Iceberg schema conversion.
+- `dbt-trino` is the primary adapter; `dbt-athena` is not used here.
+- A duplicate `order_id` must fail the singular quality gate.
+- Update the README Mermaid diagram and umbrella handoff when the architecture changes.
 
-## Next task
+## Commands
 
-1. Add MinIO and PostgreSQL manifests.
-2. Add an Iceberg REST catalog and Trino catalog.
-3. Add a seed dataset in Parquet.
-4. Create the dbt project with staging and marts.
-5. Add dbt tests and docs.
-6. Add a teardown/rebuild verification.
+```bash
+make up
+make seed
+make dbt-build
+make test
+make down
+make lint
+```
+
+## Known constraints
+
+- SeaweedFS replaces MinIO (official images/binaries unavailable).
+- Nessie auth/authz is disabled and uses JDBC2 with PostgreSQL.
+- The host networking mode is a local firewalld workaround.
+- Nessie needs AWS credentials in its environment to write snapshot metadata.

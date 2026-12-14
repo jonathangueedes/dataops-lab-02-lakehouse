@@ -1,0 +1,48 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: One row per order.
+    columns:
+      - name: order_id
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_customers')
+              field: customer_id
+      - name: amount
+        tests:
+          - not_null
+      - name: status
+        tests:
+          - accepted_values:
+              values: ["completed", "pending", "cancelled"]
+
+  - name: dim_customers
+    description: One row per customer.
+    columns:
+      - name: customer_id
+        tests:
+          - unique
+          - not_null
+      - name: name
+        tests:
+          - not_null
+      - name: email
+        tests:
+          - not_null
+
+  - name: mart_daily_revenue
+    description: Daily revenue for completed orders.
+    columns:
+      - name: order_date
+        tests:
+          - unique
+          - not_null
+      - name: revenue
+        tests:
+          - not_null

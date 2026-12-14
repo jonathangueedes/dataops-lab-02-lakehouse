@@ -1,6 +1,6 @@
 # SPEC — Lab 02: Lakehouse
 
-Status: **specification only**. No implementation yet.
+Status: **implemented** (see `README.md`).
 
 ## Goal
 

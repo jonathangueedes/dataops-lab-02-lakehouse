@@ -1,0 +1,10 @@
+connector.name=iceberg
+iceberg.catalog.type=rest
+iceberg.rest-catalog.uri=http://127.0.0.1:19120/iceberg
+iceberg.rest-catalog.warehouse=s3://warehouse/
+fs.native-s3.enabled=true
+s3.endpoint=http://127.0.0.1:8333
+s3.path-style-access=true
+s3.aws-access-key=__S3_ACCESS_KEY__
+s3.aws-secret-key=__S3_SECRET_KEY__
+s3.region=us-east-1

@@ -1,0 +1,128 @@
+name: dataops-lab-02
+
+# This lab uses host networking because the workstation's firewalld blocks
+# Docker user-defined bridges for container-to-container traffic. All services
+# therefore listen on localhost ports. This is a local-only lab constraint.
+
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    network_mode: host
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-admin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-secret}
+      S3_BUCKET: raw
+    volumes:
+      - seaweed-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8333/"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  postgres:
+    image: postgres@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    network_mode: host
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nessie}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nessie}
+      POSTGRES_DB: ${POSTGRES_DB:-nessie}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-nessie} -d ${POSTGRES_DB:-nessie}
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  nessie:
+    image: ghcr.io/projectnessie/nessie@sha256:d433f04a50bcee244196d6e815329ceacac4db9da09988f539977778cf9780b1
+    network_mode: host
+    environment:
+      NESSIE_VERSION_STORE_TYPE: JDBC2
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-admin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-secret}
+      AWS_REGION: us-east-1
+      QUARKUS_MANAGEMENT_PORT: "19000"
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/${POSTGRES_DB:-nessie}
+      QUARKUS_DATASOURCE_USERNAME: ${POSTGRES_USER:-nessie}
+      QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-nessie}
+      NESSIE_CATALOG_DEFAULT_WAREHOUSE: warehouse
+      NESSIE_CATALOG_WAREHOUSES_WAREHOUSE_LOCATION: s3://warehouse/
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_REGION: us-east-1
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_AUTH_TYPE: APPLICATION_GLOBAL
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_ENDPOINT: http://127.0.0.1:8333
+      NESSIE_CATALOG_SERVICE_S3_DEFAULT_OPTIONS_PATH_STYLE_ACCESS: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://127.0.0.1:19120/iceberg/v1/config >/dev/null
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+
+  trino:
+    image: trinodb/trino@sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1
+    network_mode: host
+    hostname: trino
+    environment:
+      HOSTNAME: trino
+    volumes:
+      - ./.runtime/trino/catalog:/etc/trino/catalog:ro,z
+    depends_on:
+      nessie:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://127.0.0.1:8080/v1/info >/dev/null
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+
+  seed:
+    profiles: ["tools"]
+    build:
+      context: ./seed
+    network_mode: host
+    environment:
+      S3_ENDPOINT_URL: http://127.0.0.1:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-admin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-secret}
+      NESSIE_URI: http://127.0.0.1:19120/iceberg
+      WAREHOUSE: s3://warehouse/
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+      nessie:
+        condition: service_healthy
+
+  dbt:
+    profiles: ["tools"]
+    build:
+      context: ./dbt
+    network_mode: host
+    working_dir: /usr/app/dbt
+    volumes:
+      - ./dbt:/usr/app/dbt
+    environment:
+      DBT_PROFILES_DIR: /usr/app/dbt
+      TRINO_HOST: 127.0.0.1
+    entrypoint: ["dbt"]
+    depends_on:
+      trino:
+        condition: service_healthy
+
+volumes:
+  seaweed-data:
+  postgres-data:

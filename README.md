@@ -1,72 +1,74 @@
 # DataOps Lab 02 — Lakehouse
 
-[![Status](https://img.shields.io/badge/status-shell-lightgrey)](#)
+[![Status](https://img.shields.io/badge/status-implemented-brightgreen)](#)
 [![Part of dataops](https://img.shields.io/badge/part%20of-dataops-blue)](https://github.com/jonathangueedes/dataops)
 
-> **Status:** shell. This repository contains the structure and architecture only.
-> Part of the [dataops](https://github.com/jonathangueedes/dataops) platform.
+> **Status:** implemented. SeaweedFS replaces MinIO because official MinIO images are no longer
+> distributed. Part of the [dataops](https://github.com/jonathangueedes/dataops) platform.
 
 ## Goal
 
-Build a local lakehouse with MinIO, Iceberg, Trino, and dbt, including tests, documentation, and lineage.
+Build a local lakehouse with an S3-compatible store, Iceberg, Trino, and dbt, including tests,
+docs, and a rebuild-from-raw check.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  RAW[("Raw / Parquet")] --> ING["Ingest"]
-  ING --> MINIO[("MinIO S3")]
-  MINIO --> ICE["Iceberg tables"]
+  RAW[("SeaweedFS raw")] --> ICE["Iceberg / Nessie REST"]
   ICE --> TRINO["Trino"]
   TRINO --> DBT["dbt"]
-  DBT --> STG["Staging"]
-  STG --> MART[("Marts")]
-  DBT --> TEST["dbt tests + docs"]
-  PG[("Postgres metastore")] --- TRINO
-  TRINO -. "JDBC/HTTP" .-> BI["SQL clients"]
+  DBT --> MART[("analytics marts")]
+  DBT --> TEST["dbt tests + quality gate"]
 ```
 
-## Scope
+## Quickstart
 
-- MinIO buckets for raw, staging, and curated data.
-- Iceberg catalog backed by MinIO.
-- Trino catalog and query validation.
-- dbt project with staging and marts.
-- dbt tests, sources, docs, and lineage.
-- `dbt-trino` as the primary adapter.
-- `dbt-duckdb` for fast local iteration.
-
-## Repository layout
-
-```text
-.
-├── dbt/           # dbt project, models, tests, macros
-├── minio/         # buckets and seed data
-├── trino/         # catalog and configuration
-├── postgres/      # metastore
-├── tests/         # integration and smoke tests
-├── docs/          # design notes and decisions
-├── Makefile
-├── .env.example
-└── README.md
+```bash
+make up     # render Trino catalog config, start services, wait for health
+make test   # seed raw data, dbt build/docs, pytest smoke + quality gate
+make down   # stop services and remove volumes
 ```
 
-## Acceptance criteria
+Manual steps:
 
-- `dbt build` passes.
-- `dbt docs generate` produces the documentation site.
-- Trino can query the resulting Iceberg tables.
-- A deliberate data quality failure is caught by a dbt test.
-- The lab can be torn down and rebuilt from scratch.
+```bash
+make seed
+make dbt-build
+```
 
-## Out of scope
+## Data model
 
-- Real AWS Athena or Glue.
-- Production-scale data.
-- Multi-user security and fine-grained access control.
+- Raw: `raw.raw_customers` (5 rows), `raw.raw_orders` (10 rows).
+- Staging: `analytics.stg_customers`, `analytics.stg_orders`.
+- Marts: `analytics.fct_orders`, `analytics.dim_customers`, `analytics.mart_daily_revenue`.
+- Tests: `unique`, `not_null`, `accepted_values`, `relationships`, and a singular duplicate-order gate.
+
+## Tests
+
+| Test | Expected result |
+|---|---|
+| `SELECT 1` in Trino | Works |
+| Raw Iceberg row counts | 5 customers, 10 orders |
+| Mart row counts | 10 orders, 5 customers, 6 revenue days |
+| `dbt build` / `dbt test` | All 19 nodes pass |
+| `dbt docs generate` | `target/catalog.json` produced |
+| Duplicate `order_id` | Singular gate fails; after cleanup it passes |
+
+## Limitations
+
+- `network_mode: host` is used because the workstation's firewalld blocks custom Docker bridges.
+  Services listen on localhost ports. Keep them private.
+- Nessie auth/authz is disabled and uses JDBC2 with PostgreSQL. Do not expose it outside localhost.
+- MinIO is unavailable upstream; SeaweedFS is the S3-compatible data plane.
+- Local lab credentials only; no real AWS credentials or customer data.
+- Nessie requires AWS credentials in its environment to write Iceberg snapshot metadata.
+- PyArrow tables need `PARQUET:field_id` metadata for Iceberg schema conversion.
 
 ## Links
 
 - [Umbrella repository](https://github.com/jonathangueedes/dataops)
-- [Lab charter](https://github.com/jonathangueedes/dataops/blob/main/labs/02-lakehouse/README.md)
-- [Architecture decision: control plane vs data plane](https://github.com/jonathangueedes/dataops/blob/main/docs/decisions/0003-control-data-plane.md)
+- [Implementation specification](SPEC.md)
+- [Design notes](docs/design.md)
+- [Versions](docs/versions.md)
+- [AWS Emulator evaluation](https://github.com/jonathangueedes/dataops/blob/main/docs/aws-emulator.md)
